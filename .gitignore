@@ -1,0 +1,9 @@
+# Never commit private business / customer / invoice data
+data/
+*.bak.json
+*.zip
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini

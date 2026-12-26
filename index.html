@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Patel Techlink Integrators — Billing &amp; Accounting</title>
+  <meta name="theme-color" content="#0f1f38" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="assets/logo-mark.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <img src="assets/logo-mark.png" alt="Patel Techlink Integrators" class="brand-logo-img" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Patel Techlink</span>
+          <span class="brand-sub" id="sidebarOrgSub">Integrators &bull; GST</span>
+        </div>
+        <button class="sidebar-close-btn" id="sidebarCloseBtn" title="Close menu" aria-label="Close menu"></button>
+      </div>
+
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-footer-btn" id="quickBackupBtn" title="Download JSON backup">
+          <span class="nav-icon" id="backupIconSlot"></span>
+          <span>Backup Data</span>
+        </button>
+        <div class="sidebar-version">Local-First &bull; v1.0</div>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation"></button>
+          <div class="global-search-wrap">
+            <span class="search-icon" id="searchIconSlot"></span>
+            <input
+              type="text"
+              id="globalSearchInput"
+              class="global-search-input"
+              placeholder="Search customers, invoices, items, bills... (Ctrl+K)"
+              autocomplete="off"
+              aria-label="Global search"
+            />
+            <div id="globalSearchResults" class="search-results-dropdown hidden"></div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="quick-add-wrap">
+            <button class="btn btn-primary btn-sm" id="quickAddBtn" title="Quick create">
+              <span id="quickAddIconSlot"></span>
+              <span>New</span>
+            </button>
+            <div id="quickAddMenu" class="dropdown-menu dropdown-right hidden"></div>
+          </div>
+
+          <div class="notif-wrap">
+            <button class="icon-btn notif-btn" id="notifBtn" title="Overdue alerts" aria-label="Alerts">
+              <span id="notifIconSlot"></span>
+              <span id="notifBadge" class="notif-badge hidden">0</span>
+            </button>
+            <div id="notifMenu" class="dropdown-menu dropdown-right notif-dropdown hidden"></div>
+          </div>
+
+          <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts &amp; help" aria-label="Help"></button>
+
+          <button class="org-pill" id="orgPillBtn" title="Organization settings">
+            <span class="org-avatar" id="orgAvatar"><img src="assets/logo-mark.png" alt="" /></span>
+            <span class="org-name" id="topbarOrgName">Patel Techlink</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Workspace -->
+      <main id="pageContent" class="page-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="modal-root hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-container" id="modalContainer"></div>
+  </div>
+
+  <!-- Print Preview Root (prints cleanly on A4) -->
+  <div id="printRoot" class="print-root hidden"></div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Scripts (ordered, non-module so file:// double-click works seamlessly) -->
+  <script src="js/icons.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/qrcode.js"></script>
+  <script src="js/barcode.js"></script>
+  <script src="js/gst.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/print.js"></script>
+  <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/items.js"></script>
+  <script src="js/pages/sales.js"></script>
+  <script src="js/pages/purchases.js"></script>
+  <script src="js/pages/phase1.js"></script>
+  <script src="js/pages/phase2.js"></script>
+  <script src="js/pages/phase3.js"></script>
+  <script src="js/pages/phase4.js"></script>
+  <script src="js/pages/banking.js"></script>
+  <script src="js/pages/gst.js"></script>
+  <script src="js/pages/reports.js"></script>
+  <script src="js/pages/settings.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
