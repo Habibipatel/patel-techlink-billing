@@ -1,5 +1,5 @@
 /* Patel Techlink Integrators — Offline PWA Service Worker */
-const CACHE_NAME = 'pt-billing-v1';
+const CACHE_NAME = 'pt-billing-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,6 +29,7 @@ const CORE_ASSETS = [
   './js/pages/gst.js',
   './js/pages/reports.js',
   './js/pages/settings.js',
+  './js/auth-otp.js',
   './js/app.js'
 ];
 

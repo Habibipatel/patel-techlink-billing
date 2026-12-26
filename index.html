@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="assets/logo-mark.png" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
-<body>
+<body class="auth-locked">
   <div id="app" class="app-shell">
     <!-- Left Sidebar -->
     <aside id="sidebar" class="sidebar" aria-label="Main navigation">
@@ -31,7 +31,11 @@
           <span class="nav-icon" id="backupIconSlot"></span>
           <span>Backup Data</span>
         </button>
-        <div class="sidebar-version">Local-First &bull; v1.0</div>
+        <button class="sidebar-footer-btn" id="logoutBtn" title="Sign out and lock organization" style="margin-top:6px;border-color:rgba(248,113,113,0.28);color:#fca5a5;">
+          <span class="nav-icon" id="logoutIconSlot"></span>
+          <span>Sign Out</span>
+        </button>
+        <div class="sidebar-version">Protected &bull; OTP Auth</div>
       </div>
     </aside>
 
@@ -123,6 +127,7 @@
   <script src="js/pages/gst.js"></script>
   <script src="js/pages/reports.js"></script>
   <script src="js/pages/settings.js"></script>
+  <script src="js/auth-otp.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

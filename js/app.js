@@ -55,18 +55,28 @@ BB.app = {
   init() {
     BB.store.init();
 
-    // Standalone shareable product catalog mode (?catalog=1)
-    if (window.location.search.includes('catalog=1') && BB.pages.catalog) {
-      BB.pages.catalog.renderStandalone();
-      return;
-    }
-
     // Register offline PWA service worker on HTTP/HTTPS only
     if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
 
     if (BB.auth && BB.auth.ensure) BB.auth.ensure();
+
+    // Strict OTP Login Gate — blocks ALL org details (including ?catalog=1) until verified!
+    if (BB.otp && !BB.otp.boot()) {
+      return;
+    }
+
+    this.finishBoot();
+  },
+
+  finishBoot() {
+    // Standalone shareable product catalog mode (?catalog=1)
+    if (window.location.search.includes('catalog=1') && BB.pages.catalog) {
+      BB.pages.catalog.renderStandalone();
+      return;
+    }
+
     if (BB.pages.recurring && BB.pages.recurring.autoRunDue) {
       const autoCount = BB.pages.recurring.autoRunDue(true);
       if (autoCount > 0) setTimeout(() => BB.ui.toast(`Auto-generated ${autoCount} due recurring invoice(s)!`, 'success'), 500);
@@ -84,6 +94,8 @@ BB.app = {
     document.getElementById('mobileMenuBtn').innerHTML = BB.icons.menu(19);
     document.getElementById('sidebarCloseBtn').innerHTML = BB.icons.x(18);
     document.getElementById('backupIconSlot').innerHTML = BB.icons.download(15);
+    const logoutSlot = document.getElementById('logoutIconSlot');
+    if (logoutSlot) logoutSlot.innerHTML = BB.icons.logOut(15);
 
     this.bindChrome();
     this.renderSidebar();
@@ -94,10 +106,13 @@ BB.app = {
     const validIds = this.navSections.flatMap(s => s.items.map(i => i.id));
     this.navigate(validIds.includes(hash) ? hash : 'dashboard', true);
 
-    window.addEventListener('hashchange', () => {
-      const h = (window.location.hash || '').replace('#', '').trim();
-      if (validIds.includes(h) && h !== this.currentPage) this.navigate(h, true);
-    });
+    if (!this._hashBound) {
+      this._hashBound = true;
+      window.addEventListener('hashchange', () => {
+        const h = (window.location.hash || '').replace('#', '').trim();
+        if (validIds.includes(h) && h !== this.currentPage) this.navigate(h, true);
+      });
+    }
   },
 
   renderSidebar() {
@@ -206,6 +221,8 @@ BB.app = {
   },
 
   bindChrome() {
+    if (this._chromeBound) return;
+    this._chromeBound = true;
     // Mobile sidebar toggle
     document.getElementById('mobileMenuBtn').onclick = () => {
       document.getElementById('sidebar').classList.add('open');
@@ -218,6 +235,14 @@ BB.app = {
     document.getElementById('quickBackupBtn').onclick = () => {
       BB.utils.downloadJSON(`patel-techlink-backup-${BB.utils.today()}.json`, BB.store.state);
       BB.ui.toast('Full JSON backup downloaded!', 'success');
+    };
+
+    // Sign out / lock workspace
+    const loBtn = document.getElementById('logoutBtn');
+    if (loBtn) loBtn.onclick = () => {
+      BB.ui.confirm('Sign Out', 'Lock the workspace and require OTP login to view organization details again?', () => {
+        BB.otp.logout();
+      }, { okText: 'Sign Out' });
     };
 
     // Org pill -> Settings

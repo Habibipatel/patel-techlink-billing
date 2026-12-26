@@ -264,8 +264,74 @@ BB.pages.teamSettings = {
     const sec = BB.auth.ensure();
     const users = BB.store.state.users;
     const isServer = BB.sync.isHttpServer();
+    const otpCfg = BB.otp ? BB.otp.getConfig() : { enabled: true, provider: 'demo', sessionHours: 12 };
 
     pane.innerHTML = `
+      <div class="flex items-center justify-between flex-wrap gap-8 mb-8">
+        <div>
+          <h3 class="card-title flex items-center gap-8">${BB.icons.shield(16)} OTP Login &amp; Access Security</h3>
+          <div class="fs-12 text-muted">Block all organization details, invoices &amp; reports until the user verifies a 6-digit OTP</div>
+        </div>
+        <button class="btn btn-sm btn-danger-outline" id="otpLockNowBtn">${BB.icons.logOut(14)} Lock / Sign Out Now</button>
+      </div>
+
+      <div class="card mb-16" style="padding:14px 16px;background:var(--surface-subtle);">
+        <form id="otpCfgForm" class="form-grid">
+          <div class="form-group">
+            <label class="flex items-center gap-8 fs-13 fw-600" style="cursor:pointer;">
+              <input type="checkbox" name="enabled" ${otpCfg.enabled ? 'checked' : ''} />
+              Require OTP Login to Access App
+            </label>
+          </div>
+          <div class="form-group">
+            <label class="flex items-center gap-8 fs-13 fw-600" style="cursor:pointer;">
+              <input type="checkbox" name="restrictToRegistered" ${otpCfg.restrictToRegistered ? 'checked' : ''} />
+              Restrict to Registered Users Only
+            </label>
+          </div>
+          <div class="form-group">
+            <label class="form-label">OTP Delivery Provider</label>
+            <select class="form-control" name="provider" id="otpProvSel">
+              <option value="demo" ${otpCfg.provider === 'demo' ? 'selected' : ''}>Demo / Local Test Mode</option>
+              <option value="emailjs" ${otpCfg.provider === 'emailjs' ? 'selected' : ''}>EmailJS (Real Email OTP — Free)</option>
+              <option value="webhook" ${otpCfg.provider === 'webhook' ? 'selected' : ''}>Custom HTTPS SMS / Email API</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Auto-Logout Session After</label>
+            <select class="form-control" name="sessionHours">
+              ${[4, 12, 24, 168].map(h => `<option value="${h}" ${Number(otpCfg.sessionHours) === h ? 'selected' : ''}>${h === 168 ? '7 Days' : h + ' Hours'}</option>`).join('')}
+            </select>
+          </div>
+
+          <div id="otpEmailJsFields" class="form-group full ${otpCfg.provider === 'emailjs' ? '' : 'hidden'}">
+            <div class="form-grid-3">
+              <div class="form-group"><label class="form-label">EmailJS Service ID</label><input class="form-control" name="emailjsServiceId" value="${BB.utils.esc(otpCfg.emailjsServiceId || '')}" placeholder="service_xxxxxx" /></div>
+              <div class="form-group"><label class="form-label">EmailJS Template ID</label><input class="form-control" name="emailjsTemplateId" value="${BB.utils.esc(otpCfg.emailjsTemplateId || '')}" placeholder="template_xxxxxx" /></div>
+              <div class="form-group"><label class="form-label">EmailJS Public Key</label><input class="form-control" name="emailjsPublicKey" value="${BB.utils.esc(otpCfg.emailjsPublicKey || '')}" placeholder="public_key" /></div>
+            </div>
+            <span class="form-hint">Template variables sent: <code>{{to_email}}</code>, <code>{{otp_code}}</code>, <code>{{company_name}}</code>, <code>{{expires_in}}</code></span>
+          </div>
+
+          <div id="otpWebhookFields" class="form-group full ${otpCfg.provider === 'webhook' ? '' : 'hidden'}">
+            <div class="form-grid">
+              <div class="form-group full"><label class="form-label">OTP Dispatch HTTPS URL (POST)</label><input class="form-control" name="webhookUrl" value="${BB.utils.esc(otpCfg.webhookUrl || '')}" placeholder="https://your-api.com/send-otp" /></div>
+              <div class="form-group"><label class="form-label">Auth Header Name</label><input class="form-control" name="webhookAuthHeader" value="${BB.utils.esc(otpCfg.webhookAuthHeader || 'Authorization')}" /></div>
+              <div class="form-group"><label class="form-label">API Key / Bearer Token</label><input class="form-control" type="password" name="webhookAuthToken" value="${BB.utils.esc(otpCfg.webhookAuthToken || '')}" /></div>
+            </div>
+          </div>
+
+          <div class="form-group full" style="align-items:flex-start;">
+            <button type="submit" class="btn btn-primary btn-sm">Save OTP Security Settings</button>
+            <div class="fs-12 text-muted mt-8" style="line-height:1.45;">
+              <strong>Security Note:</strong> Because GitHub Pages hosts static browser files, this gate strictly hides all organization details from normal users &amp; customers. For server-enforced, tamper-proof OTP auth + shared cloud database, connect <strong>Supabase Auth</strong> or <strong>Firebase Auth</strong>.
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="dropdown-divider" style="margin:18px 0;"></div>
+
       <h3 class="card-title mb-8">Shared Office Sync (PC &amp; Phone over Wi-Fi)</h3>
       <p class="fs-12 text-muted mb-12">
         Save your workspace to a central JSON database on the host PC (<code>data/office-db.json</code>) so your PC and phone on the same Wi-Fi always share the exact same live invoices, stock &amp; customers.
@@ -299,12 +365,12 @@ BB.pages.teamSettings = {
 
       <div class="table-wrap mb-12" style="border:1px solid var(--border);border-radius:8px;">
         <table class="data-table">
-          <thead><tr><th>Name</th><th>Role</th><th>PIN</th><th>Active</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email / Mobile (for OTP)</th><th>Role</th><th>Active</th><th class="text-right">Actions</th></tr></thead>
           <tbody>
             ${users.map(u => `<tr>
               <td class="fw-600">${BB.utils.esc(u.name)}</td>
+              <td class="fs-12 text-muted">${BB.utils.esc([u.email, u.phone].filter(Boolean).join(' • ') || 'Not set')}</td>
               <td><span class="badge badge-info" style="text-transform:capitalize;">${BB.utils.esc(u.role)}</span></td>
-              <td class="fs-12 text-muted">${u.pin ? '•••• (Set)' : 'None'}</td>
               <td>${sec.activeUserId === u.id ? '<span class="badge badge-paid">Active</span>' : `<button class="btn btn-xs" data-sw-u="${u.id}">Switch</button>`}</td>
               <td class="text-right">
                 <div class="row-actions">
@@ -340,6 +406,29 @@ BB.pages.teamSettings = {
         <button class="btn btn-primary btn-sm" id="openCatBtn">Open Catalog Builder</button>
       </div>
     `;
+
+    pane.querySelector('#otpLockNowBtn').onclick = () => BB.otp.logout();
+    const provSel = pane.querySelector('#otpProvSel');
+    provSel.onchange = () => {
+      pane.querySelector('#otpEmailJsFields').classList.toggle('hidden', provSel.value !== 'emailjs');
+      pane.querySelector('#otpWebhookFields').classList.toggle('hidden', provSel.value !== 'webhook');
+    };
+    pane.querySelector('#otpCfgForm').onsubmit = e => {
+      e.preventDefault();
+      const f = e.target;
+      otpCfg.enabled = f.enabled.checked;
+      otpCfg.restrictToRegistered = f.restrictToRegistered.checked;
+      otpCfg.provider = f.provider.value;
+      otpCfg.sessionHours = Number(f.sessionHours.value) || 12;
+      otpCfg.emailjsServiceId = f.emailjsServiceId.value.trim();
+      otpCfg.emailjsTemplateId = f.emailjsTemplateId.value.trim();
+      otpCfg.emailjsPublicKey = f.emailjsPublicKey.value.trim();
+      otpCfg.webhookUrl = f.webhookUrl.value.trim();
+      otpCfg.webhookAuthHeader = f.webhookAuthHeader.value.trim() || 'Authorization';
+      otpCfg.webhookAuthToken = f.webhookAuthToken.value.trim();
+      BB.store.save();
+      BB.ui.toast('OTP Security settings saved!', 'success');
+    };
 
     BB.sync.checkServer().then(meta => {
       const el = pane.querySelector('#syncStatusText');
@@ -377,13 +466,15 @@ BB.pages.teamSettings = {
     pane.querySelector('#openCatBtn').onclick = () => BB.pages.catalog.openModal();
 
     const openUserModal = (existing) => {
-      const u = existing || { name: '', role: 'sales', pin: '' };
+      const u = existing || { name: '', email: '', phone: '', role: 'sales', pin: '' };
       BB.ui.openModal({
         title: existing ? 'Edit Team User' : 'Add Team User',
         size: 'sm',
         body: `
           <form id="uForm" class="form-grid">
             <div class="form-group full"><label class="form-label">Name <span class="req">*</span></label><input class="form-control" name="name" required value="${BB.utils.esc(u.name)}" /></div>
+            <div class="form-group full"><label class="form-label">Email (for OTP Login)</label><input class="form-control" type="email" name="email" value="${BB.utils.esc(u.email || '')}" placeholder="user@company.com" /></div>
+            <div class="form-group full"><label class="form-label">Mobile Number (for OTP Login)</label><input class="form-control" name="phone" value="${BB.utils.esc(u.phone || '')}" placeholder="10-digit mobile" /></div>
             <div class="form-group full"><label class="form-label">Role</label>
               <select class="form-control" name="role">
                 ${Object.entries(BB.auth.ROLES).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v.label}</option>`).join('')}
@@ -398,7 +489,7 @@ BB.pages.teamSettings = {
           const f = el.querySelector('#uForm');
           el.querySelector('#uSave').onclick = () => {
             if (!f.reportValidity()) return;
-            const rec = { id: existing ? existing.id : BB.utils.uid('usr'), name: f.name.value.trim(), role: f.role.value, pin: f.pin.value.trim() };
+            const rec = { id: existing ? existing.id : BB.utils.uid('usr'), name: f.name.value.trim(), email: f.email.value.trim().toLowerCase(), phone: f.phone.value.trim(), role: f.role.value, pin: f.pin.value.trim() };
             if (existing) {
               const idx = users.findIndex(x => x.id === existing.id);
               if (idx >= 0) users[idx] = rec;
