@@ -2075,14 +2075,49 @@ body.auth-locked {
 
 .auth-card {
   width: 100%;
-  max-width: 410px;
+  max-width: 420px;
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
   background: #ffffff;
   border-radius: 16px;
-  padding: 32px 28px 24px;
+  padding: 28px 26px 22px;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48);
   text-align: center;
   border-top: 4px solid #f26722;
   animation: modalIn 0.2s ease-out;
+  transition: max-width 0.18s ease;
+}
+
+.auth-card.auth-card-wide {
+  max-width: 660px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.auth-tab-btn {
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.auth-tab-btn.active {
+  background: #fff;
+  color: #0f1f38;
+  box-shadow: var(--shadow-sm);
 }
 
 .auth-logo-wrap {

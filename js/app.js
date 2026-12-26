@@ -53,24 +53,30 @@ BB.app = {
   ],
 
   init() {
-    BB.store.init();
-
     // Register offline PWA service worker on HTTP/HTTPS only
     if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
 
-    if (BB.auth && BB.auth.ensure) BB.auth.ensure();
-
-    // Strict OTP Login Gate — blocks ALL org details (including ?catalog=1) until verified!
+    // Strict Multi-Account OTP Gate — loads the logged-in account's isolated storageKey!
     if (BB.otp && !BB.otp.boot()) {
       return;
     }
 
+    if (BB.auth && BB.auth.ensure) BB.auth.ensure();
     this.finishBoot();
   },
 
   finishBoot() {
+    const activeAcct = BB.otp && BB.otp.activeAccount ? BB.otp.activeAccount() : null;
+    const acctType = activeAcct ? (activeAcct.accountType || 'business') : 'business';
+
+    // CUSTOMER ROLE -> Dedicated Read-Only Client Portal (zero internal company accounting access!)
+    if (acctType === 'customer') {
+      this._renderCustomerPortal(activeAcct);
+      return;
+    }
+
     // Standalone shareable product catalog mode (?catalog=1)
     if (window.location.search.includes('catalog=1') && BB.pages.catalog) {
       BB.pages.catalog.renderStandalone();
@@ -101,37 +107,111 @@ BB.app = {
     this.renderSidebar();
     this.refreshChrome();
 
-    // Hash routing support
+    // Default landing page tailored by account type!
+    const defaultPage = acctType === 'retail' ? 'pos' : acctType === 'contractor' ? 'projects' : 'dashboard';
     const hash = (window.location.hash || '').replace('#', '').trim();
-    const validIds = this.navSections.flatMap(s => s.items.map(i => i.id));
-    this.navigate(validIds.includes(hash) ? hash : 'dashboard', true);
+    const allowedIds = this._allowedNavIds(acctType);
+    this.navigate(allowedIds.includes(hash) ? hash : defaultPage, true);
 
     if (!this._hashBound) {
       this._hashBound = true;
       window.addEventListener('hashchange', () => {
         const h = (window.location.hash || '').replace('#', '').trim();
-        if (validIds.includes(h) && h !== this.currentPage) this.navigate(h, true);
+        const ids = this._allowedNavIds((BB.otp.activeAccount() || {}).accountType || 'business');
+        if (ids.includes(h) && h !== this.currentPage) this.navigate(h, true);
       });
     }
   },
 
+  _allowedNavIds(acctType) {
+    if (acctType === 'freelancer') return ['dashboard', 'items', 'customers', 'estimates', 'invoices', 'recurring', 'payments', 'expenses', 'reports', 'settings'];
+    if (acctType === 'retail') return ['pos', 'dashboard', 'items', 'customers', 'invoices', 'payments', 'expenses', 'banking', 'reports', 'settings'];
+    if (acctType === 'contractor') return ['projects', 'dashboard', 'items', 'customers', 'estimates', 'invoices', 'payments', 'vendors', 'purchase_orders', 'bills', 'expenses', 'eway_bills', 'gst', 'reports', 'settings'];
+    return this.navSections.flatMap(s => s.items.map(i => i.id));
+  },
+
+  _renderCustomerPortal(acct) {
+    let ownerOrg = { name: 'Patel Techlink Integrators', tagline: 'Customer Self-Service Portal', logoDataUrl: 'assets/logo-full.png' };
+    let myInvoices = [];
+    try {
+      const ownerDb = JSON.parse(localStorage.getItem('billbooks_db_v1') || 'null');
+      if (ownerDb && ownerDb.settings && ownerDb.settings.org) {
+        ownerOrg = ownerDb.settings.org;
+        const matchCust = (ownerDb.customers || []).find(c =>
+          (c.email && acct.email && c.email.toLowerCase() === acct.email.toLowerCase()) ||
+          (c.phone && acct.phone && c.phone.replace(/\D/g, '').endsWith(acct.phone.slice(-10)))
+        );
+        if (matchCust) {
+          myInvoices = (ownerDb.invoices || []).filter(i => i.customerId === matchCust.id && i.status !== 'draft' && i.status !== 'void');
+        }
+      }
+    } catch (e) {}
+
+    const wrap = document.getElementById('pageContent');
+    document.querySelector('.sidebar').style.display = 'none';
+    document.querySelector('.main-wrapper').style.marginLeft = '0';
+    document.querySelector('.topbar').innerHTML = `
+      <div class="flex items-center gap-12">
+        <img src="assets/logo-mark.png" alt="Logo" style="width:30px;height:30px;object-fit:contain;border-radius:6px;" />
+        <strong>${BB.utils.esc(ownerOrg.name)} — Client Portal</strong>
+      </div>
+      <div class="flex items-center gap-12">
+        <span class="fs-12 text-muted">${BB.utils.esc(acct.name)} (${BB.utils.esc(acct.phone || acct.email)})</span>
+        <button class="btn btn-sm btn-danger-outline" id="cpLogoutBtn">Sign Out</button>
+      </div>
+    `;
+    wrap.innerHTML = `
+      <div style="max-width:960px;margin:0 auto;">
+        <div class="card" style="padding:20px 24px;margin-bottom:16px;border-top:4px solid #f26722;">
+          <h2 style="margin:0 0 4px;">Welcome, ${BB.utils.esc(acct.name)}</h2>
+          <p class="fs-13 text-muted" style="margin:0;">This is your private Customer Portal. Internal company accounting, bills, and other customers are completely hidden.</p>
+        </div>
+        <div class="card mb-16">
+          <div class="card-header"><h3 class="card-title">Your Invoices (${myInvoices.length})</h3></div>
+          <div class="table-wrap">
+            ${myInvoices.length ? `
+              <table class="data-table">
+                <thead><tr><th>Invoice #</th><th>Date</th><th>Due Date</th><th>Status</th><th class="num">Total</th></tr></thead>
+                <tbody>
+                  ${myInvoices.map(inv => {
+                    const calc = BB.utils.calcDocument(inv, ownerOrg);
+                    return `<tr><td class="fw-600">${BB.utils.esc(inv.number)}</td><td>${BB.utils.fmtDate(inv.date)}</td><td>${BB.utils.fmtDate(inv.dueDate)}</td><td>${BB.ui.badge(inv.status)}</td><td class="num fw-600">${BB.utils.fmtMoney(calc.total)}</td></tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            ` : BB.ui.emptyState(BB.icons.fileText(24), 'No invoices linked yet', 'Once invoices are issued to your registered mobile/email, they will appear here.')}
+          </div>
+        </div>
+        <div id="cpCatalogHost"></div>
+      </div>
+    `;
+    document.getElementById('cpLogoutBtn').onclick = () => BB.otp.logout();
+  },
+
   renderSidebar() {
     const nav = document.getElementById('sidebarNav');
+    const activeAcct = BB.otp && BB.otp.activeAccount ? BB.otp.activeAccount() : null;
+    const allowedIds = this._allowedNavIds(activeAcct ? (activeAcct.accountType || 'business') : 'business');
+
     const overdueInv = BB.store.state.invoices.filter(i => i.status !== 'void' && i.status !== 'draft' && BB.store.invoiceInfo(i).status === 'overdue').length;
     const overdueBill = BB.store.state.bills.filter(b => b.status !== 'void' && BB.store.billInfo(b).status === 'overdue').length;
     const lowStockCnt = BB.pages.stock ? BB.pages.stock.lowStockItems().length : 0;
 
-    nav.innerHTML = this.navSections.map(sec => `
-      ${sec.label ? `<div class="nav-section-label">${BB.utils.esc(sec.label)}</div>` : ''}
-      ${sec.items.map(it => {
-        const badgeVal = it.badge === 'overdueInv' ? overdueInv : it.badge === 'overdueBill' ? overdueBill : it.badge === 'lowStock' ? lowStockCnt : 0;
-        return `<button class="nav-item ${this.currentPage === it.id ? 'active' : ''}" data-page="${it.id}">
-          <span class="nav-icon">${BB.icons[it.icon](16)}</span>
-          <span>${BB.utils.esc(it.label)}</span>
-          ${badgeVal > 0 ? `<span class="nav-badge">${badgeVal}</span>` : ''}
-        </button>`;
-      }).join('')}
-    `).join('');
+    nav.innerHTML = this.navSections.map(sec => {
+      const visibleItems = sec.items.filter(it => allowedIds.includes(it.id));
+      if (!visibleItems.length) return '';
+      return `
+        ${sec.label ? `<div class="nav-section-label">${BB.utils.esc(sec.label)}</div>` : ''}
+        ${visibleItems.map(it => {
+          const badgeVal = it.badge === 'overdueInv' ? overdueInv : it.badge === 'overdueBill' ? overdueBill : it.badge === 'lowStock' ? lowStockCnt : 0;
+          return `<button class="nav-item ${this.currentPage === it.id ? 'active' : ''}" data-page="${it.id}">
+            <span class="nav-icon">${BB.icons[it.icon](16)}</span>
+            <span>${BB.utils.esc(it.label)}</span>
+            ${badgeVal > 0 ? `<span class="nav-badge">${badgeVal}</span>` : ''}
+          </button>`;
+        }).join('')}
+      `;
+    }).join('');
 
     nav.querySelectorAll('[data-page]').forEach(btn => {
       btn.onclick = () => {
@@ -143,30 +223,35 @@ BB.app = {
 
   refreshChrome() {
     const org = BB.store.state.settings.org;
-    const shortName = (org.name || 'Patel Techlink').split(' ').slice(0, 2).join(' ');
-    document.getElementById('topbarOrgName').textContent = shortName;
-    document.getElementById('sidebarOrgSub').textContent = (org.currency || 'INR') + ' • ' + (org.taxMode || 'GST');
+    const activeAcct = BB.otp && BB.otp.activeAccount ? BB.otp.activeAccount() : null;
+    const shortName = (org.name || 'Workspace').split(' ').slice(0, 2).join(' ');
+    const roleLabel = activeAcct ? (activeAcct.accountType || 'business').toUpperCase() : '';
+    const sbName = document.querySelector('.brand-name');
+    if (sbName) sbName.textContent = shortName;
+    const sbLogo = document.querySelector('.brand-logo');
+    const isPT = (org.name || '').toLowerCase().includes('patel techlink');
+    if (sbLogo) {
+      sbLogo.innerHTML = isPT
+        ? `<img src="assets/logo-mark.png" alt="" class="brand-logo-img" />`
+        : (org.logoDataUrl ? `<img src="${org.logoDataUrl}" alt="" class="brand-logo-img" />` : `<span style="font-weight:800;font-size:15px;color:#0f2442;">${BB.utils.esc((org.name || 'B').charAt(0).toUpperCase())}</span>`);
+    }
+    const topName = document.getElementById('topbarOrgName');
+    if (topName) topName.textContent = shortName;
+    const subEl = document.getElementById('sidebarOrgSub');
+    if (subEl) subEl.textContent = (org.currency || 'INR') + ' • ' + (roleLabel || org.taxMode || 'GST');
     const av = document.getElementById('orgAvatar');
-    const isBrandDefault = !org.logoDataUrl || org.logoDataUrl === 'assets/logo-full.png';
-    if (isBrandDefault && (org.name || '').toLowerCase().includes('patel techlink')) {
-      av.innerHTML = `<img src="assets/logo-mark.png" alt="" />`;
-      av.style.background = '#fff';
-    } else if (org.logoDataUrl) {
-      av.innerHTML = `<img src="${org.logoDataUrl}" alt="" />`;
-      av.style.background = '#fff';
-    } else {
-      av.textContent = (org.name || 'P').charAt(0).toUpperCase();
-      av.style.background = org.accentColor || '#0f2442';
+    if (av) {
+      if (isPT) { av.innerHTML = `<img src="assets/logo-mark.png" alt="" />`; av.style.background = '#fff'; }
+      else if (org.logoDataUrl) { av.innerHTML = `<img src="${org.logoDataUrl}" alt="" />`; av.style.background = '#fff'; }
+      else { av.textContent = (org.name || 'B').charAt(0).toUpperCase(); av.style.background = '#0f2442'; }
     }
 
     // Overdue notification badge
     const alerts = BB.store.getOverdueAlerts();
     const badge = document.getElementById('notifBadge');
-    if (alerts.length > 0) {
-      badge.textContent = alerts.length;
-      badge.classList.remove('hidden');
-    } else {
-      badge.classList.add('hidden');
+    if (badge) {
+      if (alerts.length > 0) { badge.textContent = alerts.length; badge.classList.remove('hidden'); }
+      else badge.classList.add('hidden');
     }
 
     this.renderSidebar();

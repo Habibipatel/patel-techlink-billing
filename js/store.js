@@ -1,14 +1,20 @@
 /* BillBooks — Local-First State Store & Accounting Engine */
 window.BB = window.BB || {};
 
-const STORAGE_KEY = 'billbooks_db_v1';
+const DEFAULT_STORAGE_KEY = 'billbooks_db_v1';
 
 BB.store = {
   state: null,
+  activeKey: DEFAULT_STORAGE_KEY,
 
-  init() {
+  setActiveStorageKey(key) {
+    this.activeKey = key || DEFAULT_STORAGE_KEY;
+  },
+
+  init(storageKey, seedProfile) {
+    if (storageKey) this.activeKey = storageKey;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(this.activeKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.settings && Array.isArray(parsed.invoices)) {
@@ -18,10 +24,75 @@ BB.store = {
         }
       }
     } catch (e) {
-      console.warn('BillBooks: failed to load localStorage, loading demo data.', e);
+      console.warn('BillBooks: failed to load localStorage, initializing workspace.', e);
     }
-    this.state = BB.createSeedData();
+    this.state = seedProfile ? this.buildPersonalizedState(seedProfile) : BB.createSeedData();
     this.save();
+  },
+
+  buildPersonalizedState(profile) {
+    const startFresh = !profile.loadDemo;
+    const base = BB.createSeedData();
+    base.settings.org = {
+      ...base.settings.org,
+      name: profile.orgName || (profile.name ? profile.name + ' Business' : 'My Business'),
+      tagline: profile.tagline || (profile.accountType === 'freelancer' ? 'Independent Services & Consulting'
+        : profile.accountType === 'retail' ? 'Retail Store & POS Billing'
+        : profile.accountType === 'contractor' ? 'Installation, Projects & Commissioning'
+        : 'Billing & Accounting'),
+      email: profile.email || '',
+      phone: profile.phone || '',
+      website: '',
+      address: profile.address || '',
+      state: profile.state || 'Maharashtra',
+      gstin: (profile.gstin || '').toUpperCase(),
+      pan: profile.gstin && profile.gstin.length >= 12 ? profile.gstin.slice(2, 12).toUpperCase() : '',
+      currency: profile.currency || 'INR',
+      taxMode: profile.taxMode || 'GST',
+      bankName: '',
+      accountName: profile.orgName || profile.name || '',
+      accountNo: '',
+      ifsc: '',
+      branch: '',
+      upiId: profile.upiId || '',
+      logoDataUrl: profile.logoDataUrl || '',
+      accentColor: '#0f2442',
+      defaultNotes: `Thank you for your business with ${profile.orgName || profile.name}!`
+    };
+    base.users = [{
+      id: 'usr_owner',
+      name: profile.name || 'Owner',
+      email: profile.email || '',
+      phone: profile.phone || '',
+      role: 'admin',
+      pin: ''
+    }];
+    base.security = { activeUserId: 'usr_owner', pinLockEnabled: false, autoSync: false, approvalThreshold: 100000 };
+    base.otpConfig = { ...(BB.otp ? BB.otp.defaultConfig() : { enabled: true }), restrictToRegistered: true };
+
+    if (startFresh) {
+      base.items = [];
+      base.customers = [];
+      base.vendors = [];
+      base.invoices = [];
+      base.estimates = [];
+      base.paymentsReceived = [];
+      base.creditNotes = [];
+      base.bills = [];
+      base.paymentsMade = [];
+      base.expenses = [];
+      base.bankTransactions = [];
+      base.purchaseOrders = [];
+      base.ewayBills = [];
+      base.recurringInvoices = [];
+      base.stockMovements = [];
+      base.projects = [];
+      base.timesheets = [];
+      base.bankAccounts = [{ id: 'bank_main', name: 'Primary Bank / Cash', type: 'Bank', accountNo: '', ifsc: '', openingBalance: 0, isDefault: true }];
+      base.activity = [{ id: BB.utils.uid('act'), time: BB.utils.today(), text: `Workspace created for ${base.settings.org.name}`, color: '#059669' }];
+      base.settings.numbering = { invoicePrefix: 'INV-', invoiceNext: 1001, estimatePrefix: 'EST-', estimateNext: 101, billPrefix: 'BILL-', billNext: 101, creditPrefix: 'CN-', creditNext: 101, paymentPrefix: 'PAY-', paymentNext: 101, poPrefix: 'PO-', poNext: 101, ewbPrefix: 'EWB-', ewbNext: 101 };
+    }
+    return base;
   },
 
   _ensureShape() {
@@ -61,11 +132,11 @@ BB.store = {
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      localStorage.setItem(this.activeKey || DEFAULT_STORAGE_KEY, JSON.stringify(this.state));
     } catch (e) {
       BB.ui && BB.ui.toast('Could not save data (storage limit reached). Please export a backup.', 'error');
     }
-    if (BB.sync && BB.sync.scheduleAutoPush) BB.sync.scheduleAutoPush();
+    if (BB.sync && BB.sync.scheduleAutoPush && this.activeKey === DEFAULT_STORAGE_KEY) BB.sync.scheduleAutoPush();
     if (BB.app && BB.app.refreshChrome) BB.app.refreshChrome();
   },
 
